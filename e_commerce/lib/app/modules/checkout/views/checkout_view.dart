@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:e_commerce/app/core/theme/app_colors.dart';
-import 'package:e_commerce/app/routes/app_pages.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../routes/app_pages.dart';
+import '../../cart/controllers/cart_controller.dart';
 import '../controllers/checkout_controller.dart';
 
 class CheckoutView extends GetView<CheckoutController> {
@@ -10,7 +12,12 @@ class CheckoutView extends GetView<CheckoutController> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final selectedPaymentMethod = 0.obs;
+    final primaryText = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
 
     return Scaffold(
       appBar: AppBar(
@@ -20,54 +27,45 @@ class CheckoutView extends GetView<CheckoutController> {
         ),
         title: const Text('Pengiriman & Checkout'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Indikator Alur Pemesanan
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          key: const PageStorageKey<String>('checkout-return-form'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Form(
+            key: controller.formKey,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildStep('1', 'Keranjang', true, isDark),
-                  _buildStepLine(true),
-                  _buildStep('2', 'Pengiriman', true, isDark),
-                  _buildStepLine(false),
-                  _buildStep('3', 'Selesai', false, isDark),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Form Alamat Pengiriman
+            _buildSteps(isDark),
+            const SizedBox(height: 22),
             Text(
               'Alamat Pengiriman',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                color: primaryText,
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextFormField(
+              controller: controller.nameController,
+              validator: controller.validateName,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nama Lengkap Penerima',
-                hintText: 'Contoh: Ahmad Rizki',
+                hintText: 'Contoh: Haikal Peto',
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextFormField(
+              controller: controller.phoneController,
+              validator: controller.validatePhone,
               keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nomor WhatsApp / Telepon',
                 hintText: 'Contoh: 081234567890',
@@ -75,249 +73,411 @@ class CheckoutView extends GetView<CheckoutController> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              maxLines: 3,
+            TextFormField(
+              controller: controller.addressController,
+              validator: controller.validateAddress,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 3,
+              maxLines: 4,
               decoration: const InputDecoration(
                 labelText: 'Alamat Lengkap Rumah',
-                hintText: 'Nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota/kabupaten',
+                hintText: 'Jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota/kabupaten',
+                alignLabelWithHint: true,
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: controller.notesController,
+              textCapitalization: TextCapitalization.sentences,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Catatan untuk Kurir (opsional)',
+                hintText: 'Contoh: rumah pagar hitam',
+                prefixIcon: Icon(Icons.notes_rounded),
+              ),
+            ),
             const SizedBox(height: 24),
-
-            // Pilihan Metode Pembayaran
+            Text(
+              'Pilih Kurir Ekspedisi',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: primaryText,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Obx(
+              () => Column(
+                children: List.generate(controller.courierOptions.length, (i) {
+                  final option = controller.courierOptions[i];
+                  final selected = controller.selectedCourierIndex.value == i;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => controller.selectCourier(i),
+                      child: Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? AppColors.primary
+                                : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                            width: selected ? 2 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              i == 2 ? Icons.bolt_rounded : Icons.local_shipping_outlined,
+                              color: selected ? AppColors.primary : secondaryText,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    option.name,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    option.estimatedTime,
+                                    style: TextStyle(fontSize: 11, color: secondaryText),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              Get.find<CartController>().formatRupiah(option.cost),
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Radio<int>(
+                              value: i,
+                              groupValue: controller.selectedCourierIndex.value,
+                              onChanged: (_) => controller.selectCourier(i),
+                              activeColor: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
               'Metode Pembayaran',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                color: primaryText,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Obx(
               () => Column(
                 children: [
-                  _buildPaymentOption(
-                    index: 0,
+                  _paymentOption(
+                    isDark: isDark,
                     title: 'COD (Bayar di Tempat)',
-                    subtitle: 'Bayar tunai kepada kurir saat sneakers sampai di rumah',
+                    subtitle: 'Bayar tunai kepada kurir saat pesanan tiba.',
                     icon: Icons.local_shipping_outlined,
-                    selectedIndex: selectedPaymentMethod.value,
-                    onTap: () => selectedPaymentMethod.value = 0,
-                    isDark: isDark,
+                    index: 0,
                   ),
-                  const SizedBox(height: 10),
-                  _buildPaymentOption(
-                    index: 1,
-                    title: 'Transfer Bank (BCA / Mandiri)',
-                    subtitle: 'Verifikasi pesanan otomatis via Virtual Account',
-                    icon: Icons.account_balance_outlined,
-                    selectedIndex: selectedPaymentMethod.value,
-                    onTap: () => selectedPaymentMethod.value = 1,
+                  const SizedBox(height: 9),
+                  _paymentOption(
                     isDark: isDark,
+                    title: 'Transfer Bank (BCA / Mandiri)',
+                    subtitle: 'Simulasi pembayaran melalui transfer bank.',
+                    icon: Icons.account_balance_outlined,
+                    index: 1,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-
-            // Ringkasan Biaya Belanja
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                ),
+            const SizedBox(height: 22),
+            Text(
+              'Kupon Promo',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: primaryText,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Ringkasan Pembayaran',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final couponField = TextField(
+                  controller: controller.couponController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    hintText: 'Masukkan kode kupon',
+                    prefixIcon: Icon(Icons.confirmation_number_outlined),
+                  ),
+                );
+
+                final applyButton = SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    // Override the app-wide Size.fromHeight() minimum width.
+                    // In a Row that style becomes infinite and breaks layout.
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: () => controller.applyCoupon(
+                      controller.couponController.text,
+                    ),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Gunakan Kupon'),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  _buildPriceRow('Total Harga Barang (2 item)', 'Rp 5.398.000', isDark),
-                  const SizedBox(height: 6),
-                  _buildPriceRow('Diskon Promosi', '- Rp 150.000', isDark, isDiscount: true),
-                  const SizedBox(height: 6),
-                  _buildPriceRow('Ongkos Kirim', 'GRATIS', isDark, isFree: true),
-                  const Divider(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                );
+
+                // Stack controls on narrow screens; use a bounded button in
+                // the horizontal layout so the Material theme cannot request
+                // an infinite minimum width from the Row.
+                if (constraints.maxWidth < 420) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        'Total Tagihan',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-                        ),
-                      ),
-                      const Text(
-                        'Rp 5.248.000',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
+                      couponField,
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: applyButton,
                       ),
                     ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: couponField),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 142, child: applyButton),
+                  ],
+                );
+              },
+            ),
+            Obx(() {
+              if (controller.appliedCouponCode.value.isEmpty) {
+                return const SizedBox(height: 8);
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Kupon ${controller.appliedCouponCode.value} aktif',
+                      style: const TextStyle(
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 18),
+            Obx(
+              () => Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
                   ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ringkasan Pembayaran',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _priceRow('Subtotal', Get.find<CartController>().formatRupiah(controller.subtotal), isDark),
+                    const SizedBox(height: 8),
+                    _priceRow('PPN (11%)', Get.find<CartController>().formatRupiah(controller.tax), isDark),
+                    const SizedBox(height: 8),
+                    _priceRow('Ongkos Kirim', controller.formattedCourierFee, isDark),
+                    if (controller.promoDiscount > 0) ...[
+                      const SizedBox(height: 8),
+                      _priceRow(
+                        'Potongan Promo Kupon',
+                        '- ${Get.find<CartController>().formatRupiah(controller.promoDiscount)}',
+                        isDark,
+                        isDiscount: true,
+                      ),
+                    ],
+                    const Divider(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Total Tagihan',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: primaryText),
+                        ),
+                        Text(
+                          controller.formattedGrandTotal,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
                 ],
               ),
             ),
-            const SizedBox(height: 30),
-          ],
+          ),
         ),
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(isDark ? 50 : 20),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
+      bottomNavigationBar: Obx(
+        () => Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(isDark ? 50 : 20),
+                blurRadius: 10,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            child: SizedBox(
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: controller.isLoading.value ? null : controller.placeOrder,
+                icon: controller.isLoading.value
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.check_circle_outline_rounded),
+                label: Text(controller.isLoading.value ? 'Memproses...' : 'Bayar Sekarang'),
+              ),
             ),
-          ],
-        ),
-        child: SafeArea(
-          child: ElevatedButton.icon(
-            icon: const Icon(Icons.check_circle_outline_rounded),
-            label: const Text('Bayar Sekarang & Buat Pesanan'),
-            onPressed: () {
-              Get.defaultDialog(
-                title: 'Pesanan Berhasil! 🎉',
-                titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                middleText:
-                    'Terima kasih! Pesanan sneakers impianmu sedang diproses dan tersimpan ke cloud.',
-                textConfirm: 'Lihat Riwayat Pesanan',
-                confirmTextColor: Colors.white,
-                buttonColor: AppColors.primary,
-                onConfirm: () {
-                  Get.back();
-                  Get.offAllNamed(Routes.ORDERS);
-                },
-              );
-            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildStep(String number, String label, bool isActive, bool isDark) {
+  Widget _buildSteps(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _step('1', 'Keranjang', true, isDark),
+          Container(width: 34, height: 2, color: AppColors.primary),
+          _step('2', 'Pengiriman', true, isDark),
+          Container(width: 34, height: 2, color: Colors.grey.shade300),
+          _step('3', 'Selesai', false, isDark),
+        ],
+      ),
+    );
+  }
+
+  Widget _step(String number, String label, bool active, bool isDark) {
     return Column(
       children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: isActive ? AppColors.primary : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Text(
-              number,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
+        CircleAvatar(
+          radius: 14,
+          backgroundColor: active
+              ? AppColors.primary
+              : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
+          child: Text(number, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         Text(
           label,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-            color: isActive
-                ? AppColors.primary
-                : (isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary),
+            fontSize: 10,
+            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+            color: active ? AppColors.primary : (isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildStepLine(bool isActive) {
-    return Container(
-      width: 40,
-      height: 2,
-      color: isActive ? AppColors.primary : Colors.grey.shade300,
-      margin: const EdgeInsets.only(bottom: 16),
-    );
-  }
-
-  Widget _buildPaymentOption({
-    required int index,
+  Widget _paymentOption({
+    required bool isDark,
     required String title,
     required String subtitle,
     required IconData icon,
-    required int selectedIndex,
-    required VoidCallback onTap,
-    required bool isDark,
+    required int index,
   }) {
-    final isSelected = selectedIndex == index;
+    final selected = controller.selectedPaymentMethod.value == index;
     return InkWell(
-      onTap: onTap,
       borderRadius: BorderRadius.circular(14),
+      onTap: () => controller.selectPaymentMethod(index),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurfaceCard : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? AppColors.primary : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-            width: isSelected ? 2 : 1,
+            color: selected ? AppColors.primary : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+            width: selected ? 2 : 1,
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 28,
-              color: isSelected ? AppColors.primary : (isDark ? Colors.white70 : Colors.black54),
-            ),
-            const SizedBox(width: 14),
+            Icon(icon, color: selected ? AppColors.primary : (isDark ? Colors.white70 : Colors.black54)),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
-                    ),
-                  ),
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: TextStyle(fontSize: 11, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
                 ],
               ),
             ),
             Radio<int>(
               value: index,
-              groupValue: selectedIndex,
-              onChanged: (_) => onTap(),
+              groupValue: controller.selectedPaymentMethod.value,
+              onChanged: (_) => controller.selectPaymentMethod(index),
               activeColor: AppColors.primary,
             ),
           ],
@@ -326,31 +486,37 @@ class CheckoutView extends GetView<CheckoutController> {
     );
   }
 
-  Widget _buildPriceRow(String label, String value, bool isDark,
-      {bool isDiscount = false, bool isFree = false}) {
-    Color textColor;
-    if (isDiscount || isFree) {
-      textColor = AppColors.success;
-    } else {
-      textColor = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    }
-
+  Widget _priceRow(String label, String value, bool isDark, {bool isDiscount = false}) {
+    final normalColor = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: isDiscount ? AppColors.success : normalColor,
+            ),
           ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: isDiscount || isFree ? FontWeight.bold : FontWeight.w500,
-            color: textColor,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isDiscount ? FontWeight.bold : FontWeight.w600,
+              color: isDiscount
+                  ? AppColors.success
+                  : (isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.lightTextPrimary),
+            ),
           ),
         ),
       ],

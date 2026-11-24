@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'app/core/services/auth_service.dart';
 import 'app/core/theme/app_theme.dart';
 import 'app/data/local/storage_service.dart';
 import 'app/routes/app_pages.dart';
 
 Future<void> main() async {
-  // Siapkan Flutter engine sebelum plugin storage dipanggil.
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Tunggu preferensi tema dan Hive CE siap sebelum merender widget pertama.
+  // StorageService membuka Hive dan memuat preferensi tema sebelum runApp.
   final storageService = await Get.putAsync<StorageService>(
     () => StorageService().init(),
+    permanent: true,
+  );
+
+  // AuthService dibaca setelah SharedPreferences siap.
+  final authService = await Get.putAsync<AuthService>(
+    () => AuthService().init(),
     permanent: true,
   );
 
@@ -22,7 +28,9 @@ Future<void> main() async {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: storageService.themeMode,
-      initialRoute: AppPages.INITIAL,
+      initialRoute: authService.isLoggedIn.value
+          ? Routes.HOME
+          : AppPages.INITIAL,
       getPages: AppPages.routes,
     ),
   );

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:e_commerce/app/routes/app_pages.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../routes/app_pages.dart';
 
 class LoginController extends GetxController {
   final formKey = GlobalKey<FormState>();
@@ -56,7 +57,6 @@ class LoginController extends GetxController {
   Future<void> login() async {
     if (isLoading.value) return;
 
-    // Fail closed: jika Form belum terhubung, jangan izinkan navigasi.
     final form = formKey.currentState;
     if (form == null) {
       Get.snackbar(
@@ -67,14 +67,9 @@ class LoginController extends GetxController {
       return;
     }
 
-    // Jalankan validator agar pesan kesalahan muncul di bawah setiap field.
     final formIsValid = form.validate();
-
-    // Validasi defensif dari nilai controller. Ini juga mencegah login
-    // jika tombol terpicu tetapi TextFormField tidak tersambung dengan benar.
     final emailIsValid = validateEmail(emailController.text) == null;
     final passwordIsValid = validatePassword(passwordController.text) == null;
-
     if (!formIsValid || !emailIsValid || !passwordIsValid) {
       Get.snackbar(
         'Login ditolak',
@@ -90,14 +85,29 @@ class LoginController extends GetxController {
 
     isLoading.value = true;
     try {
-      // Simulasi proses lokal; belum memverifikasi akun melalui backend.
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      // Login masih simulasi lokal; hanya status sesi yang disimpan.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
       if (isClosed) return;
 
-      Get.offAllNamed(Routes.HOME);
+      await AuthService.to.login(
+        email: emailController.text.trim(),
+        rememberMe: rememberMe.value,
+      );
+      if (isClosed) return;
+
+      final returnRoute = AuthService.to.consumeRedirectRoute();
+      if (returnRoute != null && returnRoute.isNotEmpty) {
+        // Buat route Checkout baru dengan binding/controller yang segar.
+        // offAllNamed menghapus Login dari stack agar tidak menyisakan route
+        // Checkout yang pernah dicegat middleware.
+        Get.offAllNamed(returnRoute);
+      } else {
+        Get.offAllNamed(Routes.HOME);
+      }
+
       Get.snackbar(
         'Simulasi Login Berhasil',
-        'Format email dan kata sandi valid. Autentikasi server belum tersedia.',
+        'Sesi pengguna aktif. Autentikasi server/Firebase belum terhubung.',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xFF10B981),
         colorText: Colors.white,

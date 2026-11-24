@@ -1,28 +1,42 @@
+import 'package:hive_ce/hive.dart';
+
 import 'product_model.dart';
 
-/// Satu baris item pada keranjang: produk + ukuran + kuantitas.
-class CartItemModel {
-  final ProductModel product;
-  final String selectedSize;
-  final int quantity;
+part 'cart_item_model.g.dart';
 
-  const CartItemModel({
+/// Satu baris keranjang: produk + ukuran + kuantitas.
+/// typeId 1 dipakai khusus CartItemModel; ProductModel tetap typeId 0.
+@HiveType(typeId: 1)
+class CartItemModel {
+  @HiveField(0)
+  final String id;
+
+  @HiveField(1)
+  final ProductModel product;
+
+  @HiveField(2)
+  final String selectedSize;
+
+  @HiveField(3)
+  int quantity;
+
+  CartItemModel({
+    String? id,
     required this.product,
     required this.selectedSize,
     required this.quantity,
-  });
-
-  /// ID komposit membuat produk dengan ukuran berbeda menjadi baris terpisah.
-  String get id => '${product.id}_$selectedSize';
+  }) : id = id ?? '${product.id}_$selectedSize';
 
   int get subtotal => product.price * quantity;
 
   String get formattedSubtotal => product.formattedPriceFor(subtotal);
 
   CartItemModel copyWith({int? quantity, String? selectedSize}) {
+    final nextSize = selectedSize ?? this.selectedSize;
     return CartItemModel(
+      id: nextSize == this.selectedSize ? id : '${product.id}_$nextSize',
       product: product,
-      selectedSize: selectedSize ?? this.selectedSize,
+      selectedSize: nextSize,
       quantity: quantity ?? this.quantity,
     );
   }
@@ -40,18 +54,23 @@ class CartItemModel {
         ? rawQuantity.toInt()
         : int.tryParse(rawQuantity?.toString() ?? '') ?? 1;
 
+    final product = ProductModel.fromMap(Map<String, dynamic>.from(rawProduct));
+    final size = (map['selectedSize'] ?? map['size'] ?? '42').toString();
+
     return CartItemModel(
-      product: ProductModel.fromMap(Map<String, dynamic>.from(rawProduct)),
-      selectedSize: (map['selectedSize'] ?? map['size'] ?? '42').toString(),
+      id: map['id']?.toString(),
+      product: product,
+      selectedSize: size,
       quantity: parsedQuantity < 1 ? 1 : parsedQuantity,
     );
   }
 
   Map<String, dynamic> toMap() => {
-    'product': product.toMap(),
-    'selectedSize': selectedSize,
-    'quantity': quantity,
-  };
+        'id': id,
+        'product': product.toMap(),
+        'selectedSize': selectedSize,
+        'quantity': quantity,
+      };
 }
 
 extension _ProductPriceFormatter on ProductModel {

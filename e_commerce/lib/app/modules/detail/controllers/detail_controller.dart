@@ -10,14 +10,7 @@ class DetailController extends GetxController {
   final isFavorite = false.obs;
 
   late final ProductModel product;
-  final List<String> availableSizes = const [
-    '39',
-    '40',
-    '41',
-    '42',
-    '43',
-    '44',
-  ];
+  final List<String> availableSizes = const ['39', '40', '41', '42', '43', '44'];
 
   CartController get cartController => Get.find<CartController>();
   HomeController get homeController => Get.find<HomeController>();
@@ -32,7 +25,11 @@ class DetailController extends GetxController {
     } else if (arguments is Map) {
       product = ProductModel.fromMap(Map<String, dynamic>.from(arguments));
     } else {
-      product = homeController.products.first;
+      final availableProducts = homeController.products;
+      if (availableProducts.isEmpty) {
+        throw StateError('Produk untuk halaman Detail tidak tersedia.');
+      }
+      product = availableProducts.first;
     }
 
     isFavorite.value = homeController.isFavorite(product.id);
@@ -48,13 +45,13 @@ class DetailController extends GetxController {
     if (availableSizes.contains(size)) selectedSize.value = size;
   }
 
-  void toggleFavorite() {
-    homeController.toggleFavorite(product.id);
+  Future<void> toggleFavorite() async {
+    await homeController.toggleFavorite(product.id);
     isFavorite.value = homeController.isFavorite(product.id);
   }
 
-  void addToCart() {
-    cartController.addItem(
+  Future<void> addToCart() async {
+    await cartController.addItemAsync(
       product,
       quantity: quantity.value,
       size: selectedSize.value,
