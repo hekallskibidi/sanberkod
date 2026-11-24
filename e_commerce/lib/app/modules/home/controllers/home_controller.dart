@@ -18,6 +18,8 @@ class HomeController extends GetxController {
   final isLoading = false.obs;
   final errorMessage = ''.obs;
   final hasRemoteData = false.obs;
+  final isUsingCache = false.obs;
+  bool _isFetching = false;
 
   static const List<ProductModel> _fallbackProducts = [
     ProductModel(
@@ -93,9 +95,9 @@ class HomeController extends GetxController {
   int get cartCount => cartController.totalItemCount;
 
   List<String> get categories => [
-    'Semua',
-    ...products.map((product) => product.category).toSet(),
-  ];
+        'Semua',
+        ...products.map((product) => product.category).toSet(),
+      ];
 
   List<ProductModel> get filteredProducts {
     final category = selectedCategory.value;
@@ -108,42 +110,80 @@ class HomeController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+
+    // Hydrate persisted state before requesting fresh data from the API.
+    final cachedProducts = _productRepository.getCachedProducts();
+    favoriteIds.addAll(
+      _productRepository.getWishlist().map((product) => product.id),
+    );
+
+    if (cachedProducts.isNotEmpty) {
+      // Cached content is rendered immediately; no loading skeleton is needed.
+      products.assignAll(cachedProducts);
+      isUsingCache.value = true;
+    }
+
+    // With no cache, keep products empty so the Sesi 06 shimmer can render.
     fetchProducts();
   }
 
   Future<void> fetchProducts() async {
-    // Ignore repeated requests while a request is already in progress.
-    if (isLoading.value) return;
+    if (_isFetching) return;
 
     final hadDisplayedProducts = products.isNotEmpty;
-    isLoading.value = true;
+    _isFetching = true;
+
+    // Keep cached products visible while refreshing in the background.
+    // The shimmer is reserved for a cold start with no local data.
+    if (!hadDisplayedProducts) {
+      isLoading.value = true;
+    }
     errorMessage.value = '';
 
     try {
       final result = await _productRepository.fetchProducts();
 
       switch (result) {
-        case Success(data: final remoteProducts):
-          products.assignAll(remoteProducts);
-          hasRemoteData.value = true;
+        case Success(data: final loadedProducts):
+          products.assignAll(loadedProducts);
+          isUsingCache.value = _productRepository.isLastFetchFromCache;
+          hasRemoteData.value = !isUsingCache.value;
+
           if (!categories.contains(selectedCategory.value)) {
             selectedCategory.value = 'Semua';
           }
 
-          Get.snackbar(
-            'Katalog Berhasil Diperbarui',
-            'Berhasil mengunduh ${remoteProducts.length} sepatu terbaru dari server!',
-            snackPosition: SnackPosition.BOTTOM,
-            duration: const Duration(seconds: 2),
-            backgroundColor: AppColors.success,
-            colorText: Colors.white,
-            icon: const Icon(Icons.cloud_done_rounded, color: Colors.white),
-            margin: const EdgeInsets.all(16),
-            borderRadius: 12,
-          );
+          if (isUsingCache.value) {
+            Get.snackbar(
+              'Mode Offline',
+              'Katalog ditampilkan dari penyimpanan lokal Hive.',
+              snackPosition: SnackPosition.BOTTOM,
+              duration: const Duration(seconds: 2),
+              backgroundColor: AppColors.error,
+              colorText: Colors.white,
+              icon: const Icon(Icons.cloud_off_rounded, color: Colors.white),
+              margin: const EdgeInsets.all(16),
+              borderRadius: 12,
+            );
+          } else {
+            Get.snackbar(
+              'Katalog Berhasil Diperbarui',
+              'Berhasil mengunduh ${loadedProducts.length} sepatu terbaru dari server!',
+              snackPosition: SnackPosition.BOTTOM,
+              duration: const Duration(seconds: 2),
+              backgroundColor: AppColors.success,
+              colorText: Colors.white,
+              icon: const Icon(Icons.cloud_done_rounded, color: Colors.white),
+              margin: const EdgeInsets.all(16),
+              borderRadius: 12,
+            );
+          }
 
         case Failure(error: final error):
           errorMessage.value = error;
+          isUsingCache.value = false;
+          hasRemoteData.value = false;
+
           if (products.isEmpty) {
             products.assignAll(_fallbackProducts);
           }
@@ -151,7 +191,7 @@ class HomeController extends GetxController {
           if (hadDisplayedProducts) {
             Get.snackbar(
               'Mode Offline',
-              'Koneksi ke server terputus. Produk yang sudah tampil tetap tersedia.',
+              'Koneksi ke server gagal dan cache lokal belum tersedia.',
               snackPosition: SnackPosition.BOTTOM,
               duration: const Duration(seconds: 2),
               backgroundColor: AppColors.error,
@@ -162,8 +202,11 @@ class HomeController extends GetxController {
             );
           }
       }
-    } catch (error) {
+    } catch (_) {
       errorMessage.value = 'Gagal memuat katalog. Silakan coba lagi.';
+      isUsingCache.value = false;
+      hasRemoteData.value = false;
+
       if (products.isEmpty) {
         products.assignAll(_fallbackProducts);
       }
@@ -171,7 +214,7 @@ class HomeController extends GetxController {
       if (hadDisplayedProducts) {
         Get.snackbar(
           'Mode Offline',
-          'Koneksi ke server terputus. Produk yang sudah tampil tetap tersedia.',
+          'Koneksi ke server gagal. Produk cadangan tetap ditampilkan.',
           snackPosition: SnackPosition.BOTTOM,
           duration: const Duration(seconds: 2),
           backgroundColor: AppColors.error,
@@ -183,6 +226,7 @@ class HomeController extends GetxController {
       }
     } finally {
       isLoading.value = false;
+      _isFetching = false;
     }
   }
 
@@ -190,13 +234,50 @@ class HomeController extends GetxController {
     if (categories.contains(category)) selectedCategory.value = category;
   }
 
-  bool isFavorite(String productId) => favoriteIds.contains(productId);
+  bool isFavorite(String productId) {
+    return favoriteIds.contains(productId);
+  }
 
-  void toggleFavorite(String productId) {
-    if (favoriteIds.contains(productId)) {
-      favoriteIds.remove(productId);
-    } else {
-      favoriteIds.add(productId);
+  Future<void> toggleFavorite(String productId) async {
+    final product = products.firstWhereOrNull((item) => item.id == productId);
+    if (product == null) return;
+
+    try {
+      final isNowFavorite = await _productRepository.toggleWishlist(product);
+      if (isNowFavorite) {
+        favoriteIds.add(productId);
+        Get.snackbar(
+          'Disimpan ke Wishlist',
+          '${product.name} berhasil ditambahkan ke daftar favorit.',
+          snackPosition: SnackPosition.BOTTOM,
+          duration: const Duration(seconds: 2),
+          backgroundColor: AppColors.primary,
+          colorText: Colors.white,
+          icon: const Icon(Icons.favorite_rounded, color: Colors.white),
+          margin: const EdgeInsets.all(16),
+          borderRadius: 12,
+        );
+      } else {
+        favoriteIds.remove(productId);
+        Get.snackbar(
+          'Dihapus dari Wishlist',
+          '${product.name} tidak lagi ada di daftar favorit.',
+          snackPosition: SnackPosition.BOTTOM,
+          duration: const Duration(seconds: 2),
+          margin: const EdgeInsets.all(16),
+          borderRadius: 12,
+        );
+      }
+    } catch (_) {
+      Get.snackbar(
+        'Wishlist Gagal Diperbarui',
+        'Perubahan favorit tidak dapat disimpan ke penyimpanan lokal.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 12,
+      );
     }
   }
 

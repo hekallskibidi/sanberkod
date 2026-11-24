@@ -21,8 +21,22 @@ class WishlistView extends GetView<WishlistController> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Get.back(),
         ),
-        title: const Text('Wishlist Favorit'),
+        title: Obx(
+          () => Text('Wishlist Favorit (${controller.totalCount})'),
+        ),
         actions: [
+          Obx(
+            () => controller.wishlist.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Kosongkan Wishlist',
+                    onPressed: controller.clearWishlist,
+                    icon: const Icon(
+                      Icons.delete_sweep_rounded,
+                      color: AppColors.error,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           IconButton(
             icon: const Icon(Icons.shopping_bag_outlined),
             tooltip: 'Keranjang',
@@ -49,7 +63,7 @@ class WishlistView extends GetView<WishlistController> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Wishlist masih kosong',
+                    'Belum Ada Sepatu Favorit',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
@@ -65,6 +79,12 @@ class WishlistView extends GetView<WishlistController> {
                           ? AppColors.darkTextSecondary
                           : AppColors.lightTextSecondary,
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () => Get.back(),
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Jelajahi Sepatu'),
                   ),
                 ],
               ),

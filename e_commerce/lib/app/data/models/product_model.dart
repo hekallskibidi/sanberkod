@@ -1,17 +1,41 @@
+import 'package:hive_ce/hive.dart';
 import 'package:intl/intl.dart';
 
+part 'product_model.g.dart';
+
 /// Typed product entity shared by home, detail, wishlist, and cart.
+///
+/// typeId and field indexes are part of the on-disk Hive schema.
+/// Do not change existing indexes after data has been stored.
+@HiveType(typeId: 0)
 class ProductModel {
   static const int usdToIdrRate = 15000;
 
+  @HiveField(0)
   final String id;
+
+  @HiveField(1)
   final String name;
+
+  @HiveField(2)
   final String category;
+
+  @HiveField(3)
   final int price;
+
+  @HiveField(4)
   final double rating;
+
+  @HiveField(5)
   final int reviewCount;
+
+  @HiveField(6)
   final String imageUrl;
+
+  @HiveField(7)
   final String description;
+
+  @HiveField(8)
   final bool isFavorite;
 
   const ProductModel({
@@ -27,13 +51,38 @@ class ProductModel {
   });
 
   String get formattedPrice => NumberFormat.currency(
-    locale: 'id_ID',
-    symbol: 'Rp ',
-    decimalDigits: 0,
-  ).format(price);
+        locale: 'id_ID',
+        symbol: 'Rp ',
+        decimalDigits: 0,
+      ).format(price);
+
+  /// Creates a copy without mutating the stored product instance.
+  ProductModel copyWith({
+    String? id,
+    String? name,
+    String? category,
+    int? price,
+    double? rating,
+    int? reviewCount,
+    String? imageUrl,
+    String? description,
+    bool? isFavorite,
+  }) {
+    return ProductModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      price: price ?? this.price,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      imageUrl: imageUrl ?? this.imageUrl,
+      description: description ?? this.description,
+      isFavorite: isFavorite ?? this.isFavorite,
+    );
+  }
 
   /// Parses a DummyJSON product defensively and converts USD to IDR.
-  /// DummyJSON currently returns numeric USD prices such as 149.99.
+  /// Values already stored as Rupiah are not converted a second time.
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     final rawId = json['id'];
     final id = rawId == null || rawId.toString().trim().isEmpty
@@ -61,14 +110,13 @@ class ProductModel {
     final firstImage = rawImages is List && rawImages.isNotEmpty
         ? rawImages.first
         : null;
-    final candidate =
-        (json['thumbnail'] ??
-                json['imageUrl'] ??
-                json['image'] ??
-                firstImage ??
-                '')
-            .toString()
-            .trim();
+    final candidate = (json['thumbnail'] ??
+            json['imageUrl'] ??
+            json['image'] ??
+            firstImage ??
+            '')
+        .toString()
+        .trim();
     final imageUrl = candidate.isEmpty
         ? 'https://images.unsplash.com/photo-1542291026-7eec264c27ff'
         : candidate;
@@ -83,16 +131,14 @@ class ProductModel {
       rating: rating,
       reviewCount: reviewCount,
       imageUrl: imageUrl,
-      description:
-          (json['description'] ??
-                  'Sepatu sneakers berkualitas untuk aktivitas sehari-hari.')
-              .toString(),
+      description: (json['description'] ??
+              'Sepatu sneakers berkualitas untuk aktivitas sehari-hari.')
+          .toString(),
       isFavorite: rawFavorite is bool ? rawFavorite : false,
     );
   }
 
-  /// Keeps Sesi 03 cart/detail serialization compatible with this model.
-  /// Values already serialized as IDR are not converted a second time.
+  /// Keeps cart/detail serialization compatible with previous sessions.
   factory ProductModel.fromMap(Map<String, dynamic> map) {
     return ProductModel.fromJson(map);
   }
@@ -113,20 +159,20 @@ class ProductModel {
     final normalized = text.replaceAll(RegExp(r'[^0-9.,-]'), '');
     if (normalized.isEmpty) return 0;
 
-    // Indonesian Rupiah strings such as "Rp 2.499.000" are already IDR.
     final lowerText = text.toLowerCase();
     if (lowerText.contains('rp') || lowerText.contains('idr')) {
       final digits = normalized.replaceAll(RegExp(r'[^0-9-]'), '');
       return int.tryParse(digits) ?? 0;
     }
 
-    // USD strings such as "$149.99" retain their decimal separator.
     final usdText = normalized.replaceAll(',', '');
     final parsed =
         num.tryParse(usdText) ?? num.tryParse(normalized.replaceAll(',', '.'));
     if (parsed == null || !parsed.isFinite || parsed < 0) return 0;
 
-    return parsed < 1000 ? (parsed * usdToIdrRate).round() : parsed.round();
+    return parsed < 1000
+        ? (parsed * usdToIdrRate).round()
+        : parsed.round();
   }
 
   static String _formatCategory(String value) {
@@ -144,15 +190,15 @@ class ProductModel {
   }
 
   Map<String, dynamic> toMap() => {
-    'id': id,
-    'name': name,
-    'title': name,
-    'category': category,
-    'price': price,
-    'rating': rating,
-    'reviewCount': reviewCount,
-    'imageUrl': imageUrl,
-    'description': description,
-    'isFavorite': isFavorite,
-  };
+        'id': id,
+        'name': name,
+        'title': name,
+        'category': category,
+        'price': price,
+        'rating': rating,
+        'reviewCount': reviewCount,
+        'imageUrl': imageUrl,
+        'description': description,
+        'isFavorite': isFavorite,
+      };
 }
