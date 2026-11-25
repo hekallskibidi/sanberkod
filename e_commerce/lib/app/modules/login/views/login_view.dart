@@ -11,8 +11,12 @@ class LoginView extends GetView<LoginController> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    final secondaryTextColor = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final textColor = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final secondaryTextColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
 
     return Scaffold(
       appBar: AppBar(
@@ -37,13 +41,21 @@ class LoginView extends GetView<LoginController> {
                     color: AppColors.primary.withAlpha(20),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.directions_run_rounded, size: 48, color: AppColors.primary),
+                  child: const Icon(
+                    Icons.directions_run_rounded,
+                    size: 48,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
               Text(
                 'Selamat Datang Kembali',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: textColor),
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -82,8 +94,14 @@ class LoginView extends GetView<LoginController> {
                           hintText: 'Minimal 6 karakter dan mengandung angka',
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
                           suffixIcon: IconButton(
-                            tooltip: controller.isPasswordHidden.value ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
-                            icon: Icon(controller.isPasswordHidden.value ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                            tooltip: controller.isPasswordHidden.value
+                                ? 'Tampilkan kata sandi'
+                                : 'Sembunyikan kata sandi',
+                            icon: Icon(
+                              controller.isPasswordHidden.value
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
                             onPressed: controller.togglePasswordVisibility,
                           ),
                         ),
@@ -102,22 +120,18 @@ class LoginView extends GetView<LoginController> {
                                 onChanged: controller.setRememberMe,
                                 activeColor: AppColors.primary,
                               ),
-                              Text('Ingat Saya', style: TextStyle(fontSize: 13, color: secondaryTextColor)),
+                              Text(
+                                'Ingat Saya',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: secondaryTextColor,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                         TextButton(
-                          onPressed: () {
-                            Get.snackbar(
-                              'Lupa Kata Sandi',
-                              'Fitur reset kata sandi belum terhubung ke backend.',
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: AppColors.primary,
-                              colorText: Colors.white,
-                              margin: const EdgeInsets.all(16),
-                              borderRadius: 12,
-                            );
-                          },
+                          onPressed: controller.sendPasswordResetEmail,
                           child: const Text('Lupa Sandi?'),
                         ),
                       ],
@@ -127,12 +141,17 @@ class LoginView extends GetView<LoginController> {
                       () => SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: controller.isLoading.value ? null : controller.login,
+                          onPressed: controller.isLoading.value
+                              ? null
+                              : controller.login,
                           child: controller.isLoading.value
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
                                 )
                               : const Text('Masuk ke Akun'),
                         ),
@@ -146,10 +165,23 @@ class LoginView extends GetView<LoginController> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Belum punya akun? ', style: TextStyle(fontSize: 13, color: secondaryTextColor)),
+                    Text(
+                      'Belum punya akun? ',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: secondaryTextColor,
+                      ),
+                    ),
                     InkWell(
                       onTap: () => Get.toNamed(Routes.REGISTER),
-                      child: const Text('Daftar Sekarang', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                      child: const Text(
+                        'Daftar Sekarang',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -158,7 +190,13 @@ class LoginView extends GetView<LoginController> {
               Center(
                 child: Column(
                   children: [
-                    Text('Atau lanjutkan tanpa akun', style: TextStyle(fontSize: 12, color: secondaryTextColor)),
+                    Text(
+                      'Atau lanjutkan tanpa akun',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: secondaryTextColor,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: () => Get.offAllNamed(Routes.HOME),
@@ -168,7 +206,9 @@ class LoginView extends GetView<LoginController> {
                         foregroundColor: AppColors.primary,
                         side: const BorderSide(color: AppColors.primary),
                         minimumSize: const Size(double.infinity, 46),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ],

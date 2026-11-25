@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:e_commerce/app/core/services/auth_service.dart';
 import 'package:e_commerce/app/core/theme/app_colors.dart';
 import 'package:e_commerce/app/data/local/storage_service.dart';
 import 'package:e_commerce/app/routes/app_pages.dart';
@@ -76,6 +77,11 @@ class HomeView extends GetView<HomeController> {
               isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
             ),
             onPressed: () => Get.find<StorageService>().toggleTheme(),
+          ),
+          IconButton(
+            tooltip: 'Akun dan Logout',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => _showAccountSheet(context),
           ),
           Obx(() {
             final count = controller.cartCount;
@@ -328,6 +334,189 @@ class HomeView extends GetView<HomeController> {
           ),
         );
       }),
+    );
+  }
+
+  void _showAccountSheet(BuildContext context) {
+    final auth = AuthService.to;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+            child: Obx(() {
+              final isLoggedIn = auth.isLoggedIn.value;
+              final email = auth.currentUserEmail.value;
+              final name = auth.currentUserName.value;
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 25,
+                        backgroundColor: AppColors.primary.withAlpha(24),
+                        child: Icon(
+                          isLoggedIn
+                              ? Icons.person_rounded
+                              : Icons.person_outline_rounded,
+                          color: AppColors.primary,
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isLoggedIn
+                                  ? (name.isNotEmpty ? name : 'Akun StrideStore')
+                                  : 'Mode Tamu',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              isLoggedIn
+                                  ? email
+                                  : 'Kamu belum masuk ke akun.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Theme.of(sheetContext)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withAlpha(15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                          color: AppColors.success,
+                        ),
+                        const SizedBox(width: 9),
+                        Text(
+                          isLoggedIn
+                              ? 'Terautentikasi dengan Firebase'
+                              : 'Belum terautentikasi',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  if (isLoggedIn)
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.logout_rounded),
+                        label: const Text('Logout'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: sheetContext,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Keluar dari akun?'),
+                              content: const Text(
+                                'Kamu perlu login kembali untuk mengakses Checkout.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(false),
+                                  child: const Text('Batal'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(true),
+                                  child: const Text('Ya, Logout'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirmed != true) return;
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+
+                          try {
+                            await auth.logout();
+                            Get.offAllNamed(Routes.LOGIN);
+                            Get.snackbar(
+                              'Berhasil Logout',
+                              'Kamu sudah keluar dari akun StrideStore.',
+                              snackPosition: SnackPosition.BOTTOM,
+                              backgroundColor: AppColors.success,
+                              colorText: Colors.white,
+                              margin: const EdgeInsets.all(16),
+                            );
+                          } catch (error, stackTrace) {
+                            debugPrint('Firebase logout failed: $error\n$stackTrace');
+                            Get.snackbar(
+                              'Logout Gagal',
+                              'Sesi belum berhasil diakhiri. Periksa koneksi lalu coba lagi.',
+                              snackPosition: SnackPosition.BOTTOM,
+                              backgroundColor: AppColors.error,
+                              colorText: Colors.white,
+                              margin: const EdgeInsets.all(16),
+                            );
+                          }
+                        },
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.login_rounded),
+                        label: const Text('Masuk ke Akun'),
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          Get.offAllNamed(Routes.LOGIN);
+                        },
+                      ),
+                    ),
+                ],
+              );
+            }),
+          ),
+        );
+      },
     );
   }
 

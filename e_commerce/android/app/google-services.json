@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "892561123355",
+    "project_id": "stridesore-49a2c",
+    "storage_bucket": "stridesore-49a2c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:892561123355:android:d29e55fad530b4fd8c70be",
+        "android_client_info": {
+          "package_name": "com.ecommerce.e_commerce"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD68ayEHV-c7O1b6m8Ryfu11V55cIPYIN8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

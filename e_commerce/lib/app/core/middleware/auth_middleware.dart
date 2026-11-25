@@ -18,10 +18,11 @@ class AuthMiddleware extends GetMiddleware {
     final auth = AuthService.to;
     if (auth.isLoggedIn.value) return null;
 
+    // Simpan tujuan agar pengguna dikembalikan ke Checkout setelah login/daftar.
     auth.redirectRoute = route;
     Get.snackbar(
       'Akses Dibatasi',
-      'Silakan masuk akun terlebih dahulu untuk melanjutkan proses pemesanan.',
+      'Silakan masuk atau buat akun untuk melanjutkan checkout.',
       snackPosition: SnackPosition.TOP,
       backgroundColor: const Color(0xFF1E293B),
       colorText: Colors.white,

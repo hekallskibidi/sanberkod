@@ -1,23 +1,43 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/core/services/auth_service.dart';
 import 'app/core/theme/app_theme.dart';
 import 'app/data/local/storage_service.dart';
 import 'app/routes/app_pages.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // StorageService membuka Hive dan memuat preferensi tema sebelum runApp.
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  final prefs = await SharedPreferences.getInstance();
+  final shouldRemember =
+      prefs.getBool(AuthService.rememberMePreferenceKey) ?? false;
+
+  // firebase_auth 7.x tidak lagi menerima parameter persistence di
+  // FirebaseAuth.instanceFor(). Atur persistensi lewat setPersistence().
+  final firebaseAuth = FirebaseAuth.instance;
+  if (kIsWeb) {
+    await firebaseAuth.setPersistence(
+      shouldRemember ? Persistence.LOCAL : Persistence.NONE,
+    );
+  }
+
   final storageService = await Get.putAsync<StorageService>(
     () => StorageService().init(),
     permanent: true,
   );
 
-  // AuthService dibaca setelah SharedPreferences siap.
   final authService = await Get.putAsync<AuthService>(
-    () => AuthService().init(),
+    () => AuthService(firebaseAuth: firebaseAuth).init(prefs: prefs),
     permanent: true,
   );
 

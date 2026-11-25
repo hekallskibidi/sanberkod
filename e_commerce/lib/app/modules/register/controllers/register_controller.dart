@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../core/services/auth_service.dart';
 import '../../../routes/app_pages.dart';
+import '../../login/controllers/login_controller.dart';
 
 class RegisterController extends GetxController {
   final formKey = GlobalKey<FormState>();
@@ -48,9 +50,7 @@ class RegisterController extends GetxController {
   String? validateEmail(String? value) {
     final email = value?.trim() ?? '';
     if (email.isEmpty) return 'Alamat email wajib diisi';
-    if (!_emailRegex.hasMatch(email)) {
-      return 'Format email tidak valid';
-    }
+    if (!_emailRegex.hasMatch(email)) return 'Format email tidak valid';
     return null;
   }
 
@@ -92,13 +92,15 @@ class RegisterController extends GetxController {
     );
   }
 
-  /// Kembali ke halaman Login yang sudah ada agar LoginController dan
-  /// TextEditingController milik halaman itu tidak ikut di-dispose.
-  /// Jika Register dibuka tanpa halaman Login sebelumnya, buat route Login.
-  void navigateToLogin() {
+  /// Kembali ke halaman Login sebelumnya tanpa membuat controller baru.
+  void navigateToLogin({String? email}) {
+    if (email != null && Get.isRegistered<LoginController>()) {
+      Get.find<LoginController>().prefillEmail(email);
+    }
+
     final navigator = Get.key.currentState;
     if (navigator == null) {
-      Get.offAllNamed(Routes.LOGIN);
+      Get.offAllNamed(Routes.LOGIN, arguments: {'email': email ?? ''});
       return;
     }
 
@@ -112,7 +114,7 @@ class RegisterController extends GetxController {
     });
 
     if (!loginRouteFound) {
-      Get.offAllNamed(Routes.LOGIN);
+      Get.offAllNamed(Routes.LOGIN, arguments: {'email': email ?? ''});
     }
   }
 
@@ -129,43 +131,61 @@ class RegisterController extends GetxController {
       return;
     }
 
-    // Validasi FormState dan validasi defensif terhadap nilai controller.
     final formIsValid = form.validate();
-    final allValuesAreValid =
+    final valuesAreValid =
         validateName(nameController.text) == null &&
         validateEmail(emailController.text) == null &&
         validatePassword(passwordController.text) == null &&
         validateConfirmPassword(confirmPasswordController.text) == null;
 
-    if (!formIsValid || !allValuesAreValid) {
+    if (!formIsValid || !valuesAreValid) {
       _showMessage(
         'Pendaftaran belum berhasil',
-        'Periksa kembali nama, email, kata sandi, dan konfirmasi kata sandi.',
+        'Periksa kembali nama, email, password, dan konfirmasi password.',
         isError: true,
       );
       return;
     }
 
     isLoading.value = true;
+    final email = emailController.text.trim();
+
     try {
-      // Simulasi lokal sesuai materi; belum ada request ke backend.
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // Firebase membuat akun dan otomatis mengautentikasi pengguna.
+      await AuthService.to.register(
+        name: nameController.text,
+        email: email,
+        password: passwordController.text,
+      );
       if (isClosed) return;
 
-      // Matikan loading sebelum halaman Register dilepas dari navigator.
+      final returnRoute = AuthService.to.consumeRedirectRoute();
+      if (returnRoute != null && returnRoute.isNotEmpty) {
+        // Guest yang mendaftar dari Checkout tetap login dan kembali ke Checkout.
+        isLoading.value = false;
+        Get.offAllNamed(returnRoute);
+        _showMessage(
+          'Akun berhasil dibuat',
+          'Kamu sudah login. Lanjutkan checkout.',
+        );
+        return;
+      }
+
+      // Registrasi biasa: sign out, lalu minta pengguna login secara normal.
+      await AuthService.to.logout();
+      if (isClosed) return;
+
       isLoading.value = false;
-      navigateToLogin();
+      navigateToLogin(email: email);
       _showMessage(
         'Pendaftaran berhasil',
-        'Validasi berhasil. Silakan masuk menggunakan data yang baru diisi.',
+        'Akun tersimpan. Silakan login menggunakan email dan password tadi.',
       );
-    } catch (error, stackTrace) {
-      debugPrint('Register navigation error: $error\n$stackTrace');
+    } catch (error) {
       if (!isClosed) {
-        isLoading.value = false;
         _showMessage(
-          'Gagal membuka Login',
-          'Pendaftaran valid, tetapi navigasi gagal. Gunakan tombol kembali.',
+          'Pendaftaran gagal',
+          AuthService.messageFromError(error),
           isError: true,
         );
       }
