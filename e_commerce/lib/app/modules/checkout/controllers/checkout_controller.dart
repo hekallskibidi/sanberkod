@@ -1,9 +1,14 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
+import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../cart/controllers/cart_controller.dart';
+import '../../../data/models/order_model.dart';
 import '../../../routes/app_pages.dart';
+import '../../cart/controllers/cart_controller.dart';
 
 class CourierOption {
   const CourierOption({
@@ -17,7 +22,7 @@ class CourierOption {
   final int cost;
 }
 
-/// Mengelola form pengiriman, ongkir kurir, kupon, dan penyelesaian checkout.
+/// Mengelola form pengiriman, ongkir, kupon, dan penyimpanan transaksi cloud.
 class CheckoutController extends GetxController {
   final formKey = GlobalKey<FormState>();
 
@@ -57,9 +62,8 @@ class CheckoutController extends GetxController {
 
   int get subtotal => cart.subtotal;
   int get tax => cart.tax;
-  int get courierFee => cart.items.isEmpty
-      ? 0
-      : courierOptions[selectedCourierIndex.value].cost;
+  int get courierFee =>
+      cart.items.isEmpty ? 0 : courierOptions[selectedCourierIndex.value].cost;
   int get promoDiscount => discountAmount.value;
   int get grandTotal {
     final total = subtotal + tax + courierFee - promoDiscount;
@@ -68,6 +72,10 @@ class CheckoutController extends GetxController {
 
   String get formattedCourierFee => cart.formatRupiah(courierFee);
   String get formattedGrandTotal => cart.formatRupiah(grandTotal);
+
+  String get selectedPaymentMethodLabel => selectedPaymentMethod.value == 0
+      ? 'COD (Bayar di Tempat)'
+      : 'Transfer Bank (BCA / Mandiri)';
 
   @override
   void onInit() {
@@ -152,6 +160,8 @@ class CheckoutController extends GetxController {
     );
   }
 
+  /// Simpan dokumen order terlebih dahulu. Cart lokal baru dikosongkan setelah
+  /// Firestore mengonfirmasi penulisan agar kegagalan cloud tidak menghilangkan cart.
   Future<void> placeOrder() async {
     if (isLoading.value) return;
 
@@ -170,28 +180,134 @@ class CheckoutController extends GetxController {
       return;
     }
 
+    final user = AuthService.to.currentUser;
+    if (user == null || user.uid.isEmpty) {
+      Get.snackbar(
+        'Login Diperlukan',
+        'Silakan login sebelum menyimpan transaksi pesanan.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
+      Get.offNamed(Routes.LOGIN);
+      return;
+    }
+
     isLoading.value = true;
     try {
-      // Proses demo lokal: tidak mengirim transaksi ke backend/cloud.
-      await cart.clearCartAsync();
+      final now = DateTime.now();
+      final ordersCollection = FirebaseFirestore.instance.collection('orders');
+      final generatedDocumentId = ordersCollection.doc().id;
+      final invoiceSuffix = generatedDocumentId.substring(0, 6).toUpperCase();
+      final invoiceNumber =
+          'ORD-${DateFormat('yyyyMMdd').format(now)}-$invoiceSuffix';
+      // Gunakan nomor invoice yang sama sebagai Firestore document ID.
+      final orderDocument = ordersCollection.doc(invoiceNumber);
+
+      final order = OrderModel(
+        id: invoiceNumber,
+        userId: user.uid,
+        userEmail: user.email ?? AuthService.to.currentUserEmail.value,
+        recipientName: nameController.text.trim(),
+        recipientPhone: phoneController.text.trim(),
+        shippingAddress: addressController.text.trim(),
+        shippingNotes: notesController.text.trim(),
+        courier: courierOptions[selectedCourierIndex.value].name,
+        courierEstimate:
+            courierOptions[selectedCourierIndex.value].estimatedTime,
+        paymentMethod: selectedPaymentMethodLabel,
+        couponCode: appliedCouponCode.value,
+        items: cart.items
+            .map(
+              (cartItem) => OrderItemModel(
+                productId: cartItem.product.id,
+                productName: cartItem.product.name,
+                category: cartItem.product.category,
+                imageUrl: cartItem.product.imageUrl,
+                selectedSize: cartItem.selectedSize,
+                unitPrice: cartItem.product.price,
+                quantity: cartItem.quantity,
+                subtotal: cartItem.subtotal,
+              ),
+            )
+            .toList(growable: false),
+        subtotal: subtotal,
+        tax: tax,
+        courierFee: courierFee,
+        discount: promoDiscount,
+        grandTotal: grandTotal,
+        status: 'Selesai',
+        createdAt: now,
+      );
+
+      await orderDocument.set(order.toMap());
+
+      var cartCleared = true;
+      try {
+        await cart.clearCartAsync();
+      } catch (error, stackTrace) {
+        cartCleared = false;
+        debugPrint(
+          'Order saved but local cart clearing failed: $error\n$stackTrace',
+        );
+      }
+
       if (isClosed) return;
 
-      Get.defaultDialog(
-        title: 'Pesanan Berhasil! 🎉',
-        titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        middleText:
-            'Terima kasih, ${nameController.text.trim()}! Pesanan simulasi berhasil dibuat dan keranjang telah dikosongkan.',
-        textConfirm: 'Lihat Riwayat Pesanan',
-        confirmTextColor: Colors.white,
-        buttonColor: AppColors.primary,
-        barrierDismissible: false,
-        onConfirm: () {
-          Get.back();
-          Get.offAllNamed(Routes.ORDERS);
-        },
+      Get.snackbar(
+        cartCleared ? 'Pesanan Berhasil Disimpan 🎉' : 'Pesanan Tersimpan',
+        cartCleared
+            ? 'Invoice $invoiceNumber tersimpan di Cloud Firestore.'
+            : 'Invoice tersimpan, tetapi keranjang lokal belum berhasil dikosongkan.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: cartCleared ? AppColors.success : AppColors.warning,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        duration: const Duration(seconds: 3),
       );
+
+      Get.offNamed(Routes.ORDERS);
+    } on FirebaseException catch (error) {
+      if (!isClosed) {
+        Get.snackbar(
+          'Gagal Menyimpan Pesanan',
+          _firestoreErrorMessage(error),
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.error,
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(16),
+          duration: const Duration(seconds: 4),
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Unexpected checkout persistence error: $error\n$stackTrace');
+      if (!isClosed) {
+        Get.snackbar(
+          'Gagal Menyimpan Pesanan',
+          'Terjadi kesalahan saat menyimpan transaksi. Keranjang tetap dipertahankan; coba lagi.',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.error,
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(16),
+          duration: const Duration(seconds: 4),
+        );
+      }
     } finally {
       if (!isClosed) isLoading.value = false;
+    }
+  }
+
+  String _firestoreErrorMessage(FirebaseException error) {
+    switch (error.code) {
+      case 'permission-denied':
+        return 'Akses Firestore ditolak. Periksa Security Rules dan pastikan userId sesuai akun yang login.';
+      case 'unavailable':
+        return 'Firestore sedang tidak tersedia. Periksa koneksi internet lalu coba lagi.';
+      case 'failed-precondition':
+        return 'Firestore belum siap. Periksa konfigurasi database di Firebase Console.';
+      default:
+        return error.message ?? 'Periksa konfigurasi Firestore dan coba lagi.';
     }
   }
 }

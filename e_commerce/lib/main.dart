@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/core/services/auth_service.dart';
@@ -14,16 +15,16 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // Sesi 10: siapkan simbol tanggal Indonesia sebelum DateFormat id_ID dipakai.
+  await initializeDateFormatting('id_ID', null);
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   final prefs = await SharedPreferences.getInstance();
   final shouldRemember =
       prefs.getBool(AuthService.rememberMePreferenceKey) ?? false;
 
-  // firebase_auth 7.x tidak lagi menerima parameter persistence di
-  // FirebaseAuth.instanceFor(). Atur persistensi lewat setPersistence().
+  // firebase_auth 7.x mengatur persistensi Web melalui setPersistence().
   final firebaseAuth = FirebaseAuth.instance;
   if (kIsWeb) {
     await firebaseAuth.setPersistence(
