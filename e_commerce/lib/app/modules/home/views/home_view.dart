@@ -80,8 +80,30 @@ class HomeView extends GetView<HomeController> {
           ),
           IconButton(
             tooltip: 'Akun dan Logout',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _showAccountSheet(context),
+            icon: Obx(() {
+              final auth = AuthService.to;
+              final name = auth.currentUserName.value.trim();
+              final email = auth.currentUserEmail.value.trim();
+              final initial = name.isNotEmpty
+                  ? name[0].toUpperCase()
+                  : (email.isNotEmpty ? email[0].toUpperCase() : 'A');
+
+              return CircleAvatar(
+                radius: 15,
+                backgroundColor: AppColors.primary.withAlpha(22),
+                foregroundColor: AppColors.primary,
+                child: auth.isLoggedIn.value
+                    ? Text(
+                        initial,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    : const Icon(Icons.person_outline_rounded, size: 19),
+              );
+            }),
+            onPressed: () => _handleAccountTap(context),
           ),
           Obx(() {
             final count = controller.cartCount;
@@ -124,6 +146,47 @@ class HomeView extends GetView<HomeController> {
           const SizedBox(width: 8),
         ],
       ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: 0,
+        onDestinationSelected: (index) {
+          switch (index) {
+            case 0:
+              // Sudah berada di Beranda.
+              break;
+            case 1:
+              Get.toNamed(Routes.WISHLIST);
+              break;
+            case 2:
+              Get.toNamed(Routes.ORDERS);
+              break;
+            case 3:
+              _handleAccountTap(context);
+              break;
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.favorite_border_rounded),
+            selectedIcon: Icon(Icons.favorite_rounded),
+            label: 'Wishlist',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Pesanan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Akun',
+          ),
+        ],
+      ),
       body: Obx(() {
         final products = controller.filteredProducts;
 
@@ -150,6 +213,72 @@ class HomeView extends GetView<HomeController> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               children: [
+                Obx(() {
+                  final auth = AuthService.to;
+                  if (!auth.isLoggedIn.value) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final name = auth.currentUserName.value.trim();
+                  final email = auth.currentUserEmail.value.trim();
+                  final greetingName = name.isNotEmpty
+                      ? name.split(' ').first
+                      : (email.contains('@')
+                            ? email.split('@').first
+                            : 'Pembeli');
+
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withAlpha(14),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primary.withAlpha(45),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          child: Text(
+                            greetingName.isNotEmpty
+                                ? greetingName[0].toUpperCase()
+                                : 'S',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Halo, $greetingName!',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Senang melihatmu kembali di StrideStore.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.lightTextSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 if (controller.errorMessage.value.isNotEmpty &&
                     !controller.hasRemoteData.value)
                   _buildOfflineCard(
@@ -337,6 +466,14 @@ class HomeView extends GetView<HomeController> {
     );
   }
 
+  void _handleAccountTap(BuildContext context) {
+    if (AuthService.to.isLoggedIn.value) {
+      _showAccountSheet(context);
+    } else {
+      Get.toNamed(Routes.LOGIN);
+    }
+  }
+
   void _showAccountSheet(BuildContext context) {
     final auth = AuthService.to;
 
@@ -377,7 +514,9 @@ class HomeView extends GetView<HomeController> {
                           children: [
                             Text(
                               isLoggedIn
-                                  ? (name.isNotEmpty ? name : 'Akun StrideStore')
+                                  ? (name.isNotEmpty
+                                        ? name
+                                        : 'Akun StrideStore')
                                   : 'Mode Tamu',
                               style: const TextStyle(
                                 fontSize: 17,
@@ -386,15 +525,12 @@ class HomeView extends GetView<HomeController> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              isLoggedIn
-                                  ? email
-                                  : 'Kamu belum masuk ke akun.',
+                              isLoggedIn ? email : 'Kamu belum masuk ke akun.',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: Theme.of(sheetContext)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.color,
+                                color: Theme.of(
+                                  sheetContext,
+                                ).textTheme.bodySmall?.color,
                               ),
                             ),
                           ],
@@ -432,7 +568,33 @@ class HomeView extends GetView<HomeController> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
+                  if (isLoggedIn) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.receipt_long_outlined),
+                      title: const Text('Riwayat Pesanan'),
+                      subtitle: const Text('Lihat pesanan yang pernah dibuat'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        Get.toNamed(Routes.ORDERS);
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.favorite_border_rounded),
+                      title: const Text('Wishlist'),
+                      subtitle: const Text('Lihat produk favoritmu'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        Get.toNamed(Routes.WISHLIST);
+                      },
+                    ),
+                    const Divider(height: 18),
+                  ],
+                  const SizedBox(height: 8),
                   if (isLoggedIn)
                     SizedBox(
                       height: 48,
@@ -486,7 +648,9 @@ class HomeView extends GetView<HomeController> {
                               margin: const EdgeInsets.all(16),
                             );
                           } catch (error, stackTrace) {
-                            debugPrint('Firebase logout failed: $error\n$stackTrace');
+                            debugPrint(
+                              'Firebase logout failed: $error\n$stackTrace',
+                            );
                             Get.snackbar(
                               'Logout Gagal',
                               'Sesi belum berhasil diakhiri. Periksa koneksi lalu coba lagi.',

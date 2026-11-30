@@ -31,6 +31,19 @@ class LoginController extends GetxController {
     } else if (arguments is Map && arguments['email'] is String) {
       emailController.text = arguments['email'] as String;
     }
+
+    // Hindari pengguna yang sudah terautentikasi kembali ke formulir Login.
+    // Jika ada tujuan yang disimpan middleware, lanjutkan ke tujuan tersebut.
+    if (Get.isRegistered<AuthService>() && AuthService.to.isLoggedIn.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (isClosed) return;
+        final returnRoute = AuthService.to.consumeRedirectRoute();
+        final destination = returnRoute != null && returnRoute.isNotEmpty
+            ? returnRoute
+            : Routes.HOME;
+        Get.offAllNamed(destination);
+      });
+    }
   }
 
   @override
