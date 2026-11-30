@@ -63,7 +63,7 @@ class CheckoutController extends GetxController {
   int get subtotal => cart.subtotal;
   int get tax => cart.tax;
   int get courierFee =>
-      cart.items.isEmpty ? 0 : courierOptions[selectedCourierIndex.value].cost;
+      cart.selectedItems.isEmpty ? 0 : courierOptions[selectedCourierIndex.value].cost;
   int get promoDiscount => discountAmount.value;
   int get grandTotal {
     final total = subtotal + tax + courierFee - promoDiscount;
@@ -160,18 +160,17 @@ class CheckoutController extends GetxController {
     );
   }
 
-  /// Simpan dokumen order terlebih dahulu. Cart lokal baru dikosongkan setelah
-  /// Firestore mengonfirmasi penulisan agar kegagalan cloud tidak menghilangkan cart.
+  /// Simpan order terpilih ke Firestore, lalu hapus hanya item yang diproses.
   Future<void> placeOrder() async {
     if (isLoading.value) return;
 
     final form = formKey.currentState;
     if (form == null || !form.validate()) return;
 
-    if (cart.items.isEmpty) {
+    if (cart.items.isEmpty || cart.selectedItems.isEmpty) {
       Get.snackbar(
-        'Keranjang Kosong',
-        'Tambahkan produk sebelum membuat pesanan.',
+        'Pilih Item untuk Checkout',
+        'Centang minimal satu produk di keranjang sebelum membuat pesanan.',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.error,
         colorText: Colors.white,
@@ -202,9 +201,9 @@ class CheckoutController extends GetxController {
       final invoiceSuffix = generatedDocumentId.substring(0, 6).toUpperCase();
       final invoiceNumber =
           'ORD-${DateFormat('yyyyMMdd').format(now)}-$invoiceSuffix';
-      // Gunakan nomor invoice yang sama sebagai Firestore document ID.
       final orderDocument = ordersCollection.doc(invoiceNumber);
 
+      final selectedItems = cart.selectedItems;
       final order = OrderModel(
         id: invoiceNumber,
         userId: user.uid,
@@ -214,11 +213,10 @@ class CheckoutController extends GetxController {
         shippingAddress: addressController.text.trim(),
         shippingNotes: notesController.text.trim(),
         courier: courierOptions[selectedCourierIndex.value].name,
-        courierEstimate:
-            courierOptions[selectedCourierIndex.value].estimatedTime,
+        courierEstimate: courierOptions[selectedCourierIndex.value].estimatedTime,
         paymentMethod: selectedPaymentMethodLabel,
         couponCode: appliedCouponCode.value,
-        items: cart.items
+        items: selectedItems
             .map(
               (cartItem) => OrderItemModel(
                 productId: cartItem.product.id,
@@ -243,25 +241,28 @@ class CheckoutController extends GetxController {
 
       await orderDocument.set(order.toMap());
 
-      var cartCleared = true;
+      var selectedItemsRemoved = true;
       try {
-        await cart.clearCartAsync();
+        await cart.removeSelectedItemsAsync();
       } catch (error, stackTrace) {
-        cartCleared = false;
+        selectedItemsRemoved = false;
         debugPrint(
-          'Order saved but local cart clearing failed: $error\n$stackTrace',
+          'Order saved but selected cart item cleanup failed: '
+          '$error\n$stackTrace',
         );
       }
 
       if (isClosed) return;
 
       Get.snackbar(
-        cartCleared ? 'Pesanan Berhasil Disimpan 🎉' : 'Pesanan Tersimpan',
-        cartCleared
+        selectedItemsRemoved ? 'Pesanan Berhasil Disimpan 🎉' : 'Pesanan Tersimpan',
+        selectedItemsRemoved
             ? 'Invoice $invoiceNumber tersimpan di Cloud Firestore.'
-            : 'Invoice tersimpan, tetapi keranjang lokal belum berhasil dikosongkan.',
+            : 'Invoice tersimpan, tetapi sebagian item terpilih belum berhasil dihapus dari keranjang.',
         snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: cartCleared ? AppColors.success : AppColors.warning,
+        backgroundColor: selectedItemsRemoved
+            ? AppColors.success
+            : AppColors.warning,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
         duration: const Duration(seconds: 3),

@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:e_commerce/app/core/services/auth_service.dart';
 import 'package:e_commerce/app/core/theme/app_colors.dart';
 import 'package:e_commerce/app/data/local/storage_service.dart';
+import 'package:e_commerce/app/data/models/product_model.dart';
 import 'package:e_commerce/app/routes/app_pages.dart';
 import '../controllers/home_controller.dart';
 import '../widgets/product_card_shimmer.dart';
@@ -78,17 +79,17 @@ class HomeView extends GetView<HomeController> {
             ),
             onPressed: () => Get.find<StorageService>().toggleTheme(),
           ),
-          IconButton(
-            tooltip: 'Akun dan Logout',
-            icon: Obx(() {
-              final auth = AuthService.to;
-              final name = auth.currentUserName.value.trim();
-              final email = auth.currentUserEmail.value.trim();
-              final initial = name.isNotEmpty
-                  ? name[0].toUpperCase()
-                  : (email.isNotEmpty ? email[0].toUpperCase() : 'A');
+          Obx(() {
+            final auth = AuthService.to;
+            final name = auth.currentUserName.value.trim();
+            final email = auth.currentUserEmail.value.trim();
+            final initial = name.isNotEmpty
+                ? name[0].toUpperCase()
+                : (email.isNotEmpty ? email[0].toUpperCase() : 'A');
 
-              return CircleAvatar(
+            return IconButton(
+              tooltip: 'Akun dan Logout',
+              icon: CircleAvatar(
                 radius: 15,
                 backgroundColor: AppColors.primary.withAlpha(22),
                 foregroundColor: AppColors.primary,
@@ -101,10 +102,10 @@ class HomeView extends GetView<HomeController> {
                         ),
                       )
                     : const Icon(Icons.person_outline_rounded, size: 19),
-              );
-            }),
-            onPressed: () => _handleAccountTap(context),
-          ),
+              ),
+              onPressed: () => _handleAccountTap(context),
+            );
+          }),
           Obx(() {
             final count = controller.cartCount;
             return Stack(
@@ -151,7 +152,6 @@ class HomeView extends GetView<HomeController> {
         onDestinationSelected: (index) {
           switch (index) {
             case 0:
-              // Sudah berada di Beranda.
               break;
             case 1:
               Get.toNamed(Routes.WISHLIST);
@@ -190,7 +190,6 @@ class HomeView extends GetView<HomeController> {
       body: Obx(() {
         final products = controller.filteredProducts;
 
-        // Flutter Web tidak mengaktifkan drag mouse untuk scroll secara default.
         return ScrollConfiguration(
           behavior: const MaterialScrollBehavior().copyWith(
             dragDevices: {
@@ -205,7 +204,6 @@ class HomeView extends GetView<HomeController> {
             onRefresh: controller.fetchProducts,
             color: AppColors.primary,
             displacement: 48,
-            notificationPredicate: (notification) => notification.depth == 0,
             child: ListView(
               key: const PageStorageKey<String>('home-product-catalog'),
               physics: const AlwaysScrollableScrollPhysics(
@@ -247,7 +245,9 @@ class HomeView extends GetView<HomeController> {
                             greetingName.isNotEmpty
                                 ? greetingName[0].toUpperCase()
                                 : 'S',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -320,20 +320,55 @@ class HomeView extends GetView<HomeController> {
                       ],
                     ),
                   ),
-                TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Cari sneakers favoritmu...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: const Icon(Icons.tune_rounded),
-                    filled: true,
-                    fillColor: isDark
-                        ? AppColors.darkSurfaceCard
-                        : Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller.searchController,
+                        onChanged: controller.onSearchChanged,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: 'Cari sneakers favoritmu...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: Obx(
+                            () => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (controller.searchQuery.value.isNotEmpty)
+                                  IconButton(
+                                    tooltip: 'Hapus pencarian',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 20,
+                                    ),
+                                    onPressed: controller.clearSearch,
+                                  ),
+                                IconButton(
+                                  tooltip: 'Filter dan sortir',
+                                  icon: Icon(
+                                    Icons.tune_rounded,
+                                    color: controller.isSortActive
+                                        ? AppColors.primary
+                                        : null,
+                                  ),
+                                  onPressed: () =>
+                                      _showFilterSortBottomSheet(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                          filled: true,
+                          fillColor: isDark
+                              ? AppColors.darkSurfaceCard
+                              : Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 const PromoBanner(),
@@ -365,7 +400,8 @@ class HomeView extends GetView<HomeController> {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
-                        onSelected: (_) => controller.changeCategory(category),
+                        onSelected: (_) =>
+                            controller.changeCategory(category),
                       );
                     },
                   ),
@@ -399,12 +435,7 @@ class HomeView extends GetView<HomeController> {
                 if (controller.isLoading.value)
                   const ProductGridShimmer(itemCount: 4)
                 else if (products.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(
-                      child: Text('Belum ada produk untuk kategori ini.'),
-                    ),
-                  )
+                  _buildEmptyState(context, isDark)
                 else
                   GridView.builder(
                     shrinkWrap: true,
@@ -429,17 +460,8 @@ class HomeView extends GetView<HomeController> {
                           isFavorite: controller.isFavorite(product.id),
                           onToggleFavorite: () =>
                               controller.toggleFavorite(product.id),
-                          onAddToCart: () {
-                            controller.addToCart(product);
-                            Get.snackbar(
-                              'Ditambahkan',
-                              '${product.name} berhasil masuk ke keranjang.',
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: AppColors.success,
-                              colorText: Colors.white,
-                              margin: const EdgeInsets.all(16),
-                            );
-                          },
+                          onAddToCart: () =>
+                              _showQuickSizeBottomSheet(context, product),
                           onTap: () => controller.openDetail(product),
                         ),
                       );
@@ -466,6 +488,348 @@ class HomeView extends GetView<HomeController> {
     );
   }
 
+  void _showFilterSortBottomSheet(BuildContext context) {
+    var selectedSort = controller.sortBy.value;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Filter & Sortir',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Atur urutan produk yang ingin kamu lihat.',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext)
+                        .textTheme
+                        .bodySmall
+                        ?.color,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _sortOption(
+                  title: 'Paling Sesuai',
+                  value: 'default',
+                  selected: selectedSort,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedSort = value),
+                ),
+                _sortOption(
+                  title: 'Harga: Terendah ke Tertinggi',
+                  value: 'price_low',
+                  selected: selectedSort,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedSort = value),
+                ),
+                _sortOption(
+                  title: 'Harga: Tertinggi ke Terendah',
+                  value: 'price_high',
+                  selected: selectedSort,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedSort = value),
+                ),
+                _sortOption(
+                  title: 'Rating Tertinggi',
+                  value: 'rating',
+                  selected: selectedSort,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedSort = value),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setSheetState(() => selectedSort = 'default');
+                        },
+                        child: const Text('Reset'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          controller.setSortBy(selectedSort);
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: const Text('Terapkan Filter'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _sortOption({
+    required String title,
+    required String value,
+    required String selected,
+    required ValueChanged<String> onChanged,
+  }) {
+    return RadioListTile<String>(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      value: value,
+      groupValue: selected,
+      activeColor: AppColors.primary,
+      title: Text(title, style: const TextStyle(fontSize: 14)),
+      onChanged: (value) {
+        if (value != null) onChanged(value);
+      },
+    );
+  }
+
+  void _showQuickSizeBottomSheet(
+    BuildContext context,
+    ProductModel product,
+  ) {
+    const sizes = ['39', '40', '41', '42', '43', '44'];
+    var selectedSize = '42';
+    var quantity = 1;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final subtotal = product.price * quantity;
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        product.imageUrl,
+                        width: 76,
+                        height: 76,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 76,
+                          height: 76,
+                          color: Theme.of(sheetContext).colorScheme.surface,
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.image_not_supported_outlined),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            product.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            product.formattedPrice,
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                const Text(
+                  'Pilih Ukuran',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 9,
+                  runSpacing: 9,
+                  children: sizes
+                      .map(
+                        (size) => ChoiceChip(
+                          label: Text(size),
+                          selected: selectedSize == size,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedSize = size),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Jumlah',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: 'Kurangi jumlah',
+                      onPressed: quantity > 1
+                          ? () => setSheetState(() => quantity--)
+                          : null,
+                      icon: const Icon(Icons.remove_rounded),
+                    ),
+                    SizedBox(
+                      width: 42,
+                      child: Text(
+                        '$quantity',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: 'Tambah jumlah',
+                      onPressed: () => setSheetState(() => quantity++),
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Subtotal',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      controller.cartController.formatRupiah(subtotal),
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.add_shopping_cart_rounded),
+                    label: const Text('Tambah ke Keranjang'),
+                    onPressed: () async {
+                      try {
+                        await controller.addToCart(
+                          product,
+                          quantity: quantity,
+                          size: selectedSize,
+                        );
+                        if (!sheetContext.mounted) return;
+                        Navigator.of(sheetContext).pop();
+                        Get.snackbar(
+                          'Ditambahkan ke Keranjang',
+                          '${product.name} • Ukuran $selectedSize • $quantity pasang.',
+                          snackPosition: SnackPosition.BOTTOM,
+                          backgroundColor: AppColors.success,
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(16),
+                        );
+                      } catch (error, stackTrace) {
+                        debugPrint(
+                          'Quick add to cart failed: $error\n$stackTrace',
+                        );
+                        Get.snackbar(
+                          'Gagal Menambahkan Produk',
+                          'Penyimpanan keranjang lokal gagal. Coba lagi.',
+                          snackPosition: SnackPosition.BOTTOM,
+                          backgroundColor: AppColors.error,
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(16),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context, bool isDark) {
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 34, 20, 38),
+      child: Column(
+        children: [
+          Icon(
+            Icons.search_off_rounded,
+            size: 66,
+            color: isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Sepatu Tidak Ditemukan',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: isDark
+                  ? AppColors.darkTextPrimary
+                  : AppColors.lightTextPrimary,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            'Coba kata kunci lain atau reset pencarian dan filter untuk melihat seluruh katalog.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: secondaryText, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              controller.resetFilters();
+            },
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Reset Pencarian & Filter'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _handleAccountTap(BuildContext context) {
     if (AuthService.to.isLoggedIn.value) {
       _showAccountSheet(context);
@@ -481,206 +845,198 @@ class HomeView extends GetView<HomeController> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-            child: Obx(() {
-              final isLoggedIn = auth.isLoggedIn.value;
-              final email = auth.currentUserEmail.value;
-              final name = auth.currentUserName.value;
+      useSafeArea: true,
+      builder: (sheetContext) => Obx(() {
+        final isLoggedIn = auth.isLoggedIn.value;
+        final email = auth.currentUserEmail.value;
+        final name = auth.currentUserName.value;
 
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 25,
-                        backgroundColor: AppColors.primary.withAlpha(24),
-                        child: Icon(
-                          isLoggedIn
-                              ? Icons.person_rounded
-                              : Icons.person_outline_rounded,
-                          color: AppColors.primary,
-                          size: 28,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isLoggedIn
-                                  ? (name.isNotEmpty
-                                        ? name
-                                        : 'Akun StrideStore')
-                                  : 'Mode Tamu',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              isLoggedIn ? email : 'Kamu belum masuk ke akun.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(
-                                  sheetContext,
-                                ).textTheme.bodySmall?.color,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  CircleAvatar(
+                    radius: 25,
+                    backgroundColor: AppColors.primary.withAlpha(24),
+                    child: Icon(
+                      isLoggedIn
+                          ? Icons.person_rounded
+                          : Icons.person_outline_rounded,
+                      color: AppColors.primary,
+                      size: 28,
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.success.withAlpha(15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.verified_user_outlined,
-                          size: 18,
-                          color: AppColors.success,
-                        ),
-                        const SizedBox(width: 9),
                         Text(
                           isLoggedIn
-                              ? 'Terautentikasi dengan Firebase'
-                              : 'Belum terautentikasi',
+                              ? (name.isNotEmpty ? name : 'Akun StrideStore')
+                              : 'Mode Tamu',
                           style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          isLoggedIn ? email : 'Kamu belum masuk ke akun.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Theme.of(sheetContext)
+                                .textTheme
+                                .bodySmall
+                                ?.color,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  if (isLoggedIn) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.receipt_long_outlined),
-                      title: const Text('Riwayat Pesanan'),
-                      subtitle: const Text('Lihat pesanan yang pernah dibuat'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        Get.toNamed(Routes.ORDERS);
-                      },
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.favorite_border_rounded),
-                      title: const Text('Wishlist'),
-                      subtitle: const Text('Lihat produk favoritmu'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        Get.toNamed(Routes.WISHLIST);
-                      },
-                    ),
-                    const Divider(height: 18),
-                  ],
-                  const SizedBox(height: 8),
-                  if (isLoggedIn)
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.logout_rounded),
-                        label: const Text('Logout'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.error,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () async {
-                          final confirmed = await showDialog<bool>(
-                            context: sheetContext,
-                            builder: (dialogContext) => AlertDialog(
-                              title: const Text('Keluar dari akun?'),
-                              content: const Text(
-                                'Kamu perlu login kembali untuk mengakses Checkout.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.of(dialogContext).pop(false),
-                                  child: const Text('Batal'),
-                                ),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.error,
-                                  ),
-                                  onPressed: () =>
-                                      Navigator.of(dialogContext).pop(true),
-                                  child: const Text('Ya, Logout'),
-                                ),
-                              ],
-                            ),
-                          );
-
-                          if (confirmed != true) return;
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
-
-                          try {
-                            await auth.logout();
-                            Get.offAllNamed(Routes.LOGIN);
-                            Get.snackbar(
-                              'Berhasil Logout',
-                              'Kamu sudah keluar dari akun StrideStore.',
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: AppColors.success,
-                              colorText: Colors.white,
-                              margin: const EdgeInsets.all(16),
-                            );
-                          } catch (error, stackTrace) {
-                            debugPrint(
-                              'Firebase logout failed: $error\n$stackTrace',
-                            );
-                            Get.snackbar(
-                              'Logout Gagal',
-                              'Sesi belum berhasil diakhiri. Periksa koneksi lalu coba lagi.',
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: AppColors.error,
-                              colorText: Colors.white,
-                              margin: const EdgeInsets.all(16),
-                            );
-                          }
-                        },
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.login_rounded),
-                        label: const Text('Masuk ke Akun'),
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          Get.offAllNamed(Routes.LOGIN);
-                        },
-                      ),
-                    ),
                 ],
-              );
-            }),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withAlpha(15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_user_outlined,
+                      size: 18,
+                      color: AppColors.success,
+                    ),
+                    const SizedBox(width: 9),
+                    Text(
+                      isLoggedIn
+                          ? 'Terautentikasi dengan Firebase'
+                          : 'Belum terautentikasi',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isLoggedIn) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('Riwayat Pesanan'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    Get.toNamed(Routes.ORDERS);
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.favorite_border_rounded),
+                  title: const Text('Wishlist'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    Get.toNamed(Routes.WISHLIST);
+                  },
+                ),
+              ],
+              const SizedBox(height: 8),
+              if (isLoggedIn)
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.logout_rounded),
+                    label: const Text('Logout'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: sheetContext,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Keluar dari akun?'),
+                          content: const Text(
+                            'Kamu perlu login kembali untuk mengakses Checkout.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(false),
+                              child: const Text('Batal'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.error,
+                              ),
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(true),
+                              child: const Text('Ya, Logout'),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirmed != true) return;
+                      if (sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+
+                      try {
+                        await auth.logout();
+                        Get.offAllNamed(Routes.LOGIN);
+                        Get.snackbar(
+                          'Berhasil Logout',
+                          'Kamu sudah keluar dari akun StrideStore.',
+                          snackPosition: SnackPosition.BOTTOM,
+                          backgroundColor: AppColors.success,
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(16),
+                        );
+                      } catch (error, stackTrace) {
+                        debugPrint(
+                          'Firebase logout failed: $error\n$stackTrace',
+                        );
+                        Get.snackbar(
+                          'Logout Gagal',
+                          'Sesi belum berhasil diakhiri. Periksa koneksi lalu coba lagi.',
+                          snackPosition: SnackPosition.BOTTOM,
+                          backgroundColor: AppColors.error,
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(16),
+                        );
+                      }
+                    },
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Masuk ke Akun'),
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      Get.offAllNamed(Routes.LOGIN);
+                    },
+                  ),
+                ),
+            ],
           ),
         );
-      },
+      }),
     );
   }
 

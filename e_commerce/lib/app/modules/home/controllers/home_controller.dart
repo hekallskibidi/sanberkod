@@ -19,6 +19,15 @@ class HomeController extends GetxController {
   final errorMessage = ''.obs;
   final hasRemoteData = false.obs;
   final isUsingCache = false.obs;
+
+  // searchQuery mencerminkan input langsung; settledSearchQuery baru berubah
+  // setelah pengguna berhenti mengetik selama 300 ms.
+  final searchQuery = ''.obs;
+  final _settledSearchQuery = ''.obs;
+  final sortBy = 'default'.obs;
+  final TextEditingController searchController = TextEditingController();
+
+  Worker? _searchWorker;
   bool _isFetching = false;
 
   static const List<ProductModel> _fallbackProducts = [
@@ -99,32 +108,75 @@ class HomeController extends GetxController {
         ...products.map((product) => product.category).toSet(),
       ];
 
+  bool get isSortActive => sortBy.value != 'default';
+
   List<ProductModel> get filteredProducts {
-    final category = selectedCategory.value;
-    if (category == 'Semua') return products.toList(growable: false);
-    return products
-        .where((product) => product.category == category)
-        .toList(growable: false);
+    var list = products.toList(growable: true);
+
+    final category = selectedCategory.value.trim().toLowerCase();
+    if (category.isNotEmpty && category != 'semua') {
+      list = list
+          .where((product) => product.category.toLowerCase() == category)
+          .toList(growable: true);
+    }
+
+    final query = _settledSearchQuery.value.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      list = list
+          .where(
+            (product) =>
+                product.name.toLowerCase().contains(query) ||
+                product.description.toLowerCase().contains(query),
+          )
+          .toList(growable: true);
+    }
+
+    switch (sortBy.value) {
+      case 'price_low':
+        list.sort((a, b) => a.price.compareTo(b.price));
+        break;
+      case 'price_high':
+        list.sort((a, b) => b.price.compareTo(a.price));
+        break;
+      case 'rating':
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+        break;
+      case 'default':
+      default:
+        break;
+    }
+
+    return list;
   }
 
   @override
   void onInit() {
     super.onInit();
 
-    // Hydrate persisted state before requesting fresh data from the API.
+    _searchWorker = debounce(
+      searchQuery,
+      (value) => _settledSearchQuery.value = value,
+      time: const Duration(milliseconds: 300),
+    );
+
     final cachedProducts = _productRepository.getCachedProducts();
     favoriteIds.addAll(
       _productRepository.getWishlist().map((product) => product.id),
     );
 
     if (cachedProducts.isNotEmpty) {
-      // Cached content is rendered immediately; no loading skeleton is needed.
       products.assignAll(cachedProducts);
       isUsingCache.value = true;
     }
 
-    // With no cache, keep products empty so the Sesi 06 shimmer can render.
     fetchProducts();
+  }
+
+  @override
+  void onClose() {
+    _searchWorker?.dispose();
+    searchController.dispose();
+    super.onClose();
   }
 
   Future<void> fetchProducts() async {
@@ -133,8 +185,6 @@ class HomeController extends GetxController {
     final hadDisplayedProducts = products.isNotEmpty;
     _isFetching = true;
 
-    // Keep cached products visible while refreshing in the background.
-    // The shimmer is reserved for a cold start with no local data.
     if (!hadDisplayedProducts) {
       isLoading.value = true;
     }
@@ -231,12 +281,12 @@ class HomeController extends GetxController {
   }
 
   void changeCategory(String category) {
-    if (categories.contains(category)) selectedCategory.value = category;
+    if (categories.contains(category)) {
+      selectedCategory.value = category;
+    }
   }
 
-  bool isFavorite(String productId) {
-    return favoriteIds.contains(productId);
-  }
+  bool isFavorite(String productId) => favoriteIds.contains(productId);
 
   Future<void> toggleFavorite(String productId) async {
     final product = products.firstWhereOrNull((item) => item.id == productId);
@@ -281,8 +331,39 @@ class HomeController extends GetxController {
     }
   }
 
-  void addToCart(ProductModel product, {int quantity = 1, String size = '42'}) {
-    cartController.addItem(product, quantity: quantity, size: size);
+  void onSearchChanged(String value) {
+    searchQuery.value = value;
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    searchQuery.value = '';
+    _settledSearchQuery.value = '';
+  }
+
+  void setSortBy(String sortOption) {
+    const validOptions = {'default', 'price_low', 'price_high', 'rating'};
+    if (validOptions.contains(sortOption)) {
+      sortBy.value = sortOption;
+    }
+  }
+
+  void resetFilters() {
+    clearSearch();
+    selectedCategory.value = 'Semua';
+    sortBy.value = 'default';
+  }
+
+  Future<void> addToCart(
+    ProductModel product, {
+    int quantity = 1,
+    String size = '42',
+  }) {
+    return cartController.addItemAsync(
+      product,
+      quantity: quantity,
+      size: size,
+    );
   }
 
   void openDetail(ProductModel product) {
